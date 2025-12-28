@@ -24,6 +24,7 @@ export const TaskSchema = z.object({
   blocked_reason: z.string().optional(),
   success_criteria: z.array(z.string()).default([]),
   post_validation: z.array(z.string()).default([]),
+  test_plan: z.string().nullable().default(null),
   notes: z.string().optional().default(""),
 });
 
@@ -66,6 +67,14 @@ export const CreateTaskParamsSchema = z.object({
   dependencies: z.array(z.string()).optional().describe("Task IDs this task depends on"),
   success_criteria: z.array(z.string()).optional().describe("Criteria for task completion"),
   post_validation: z.array(z.string()).optional().describe("Validation steps after completion"),
+  test_plan: z.string().nullable().optional().describe("Description of what tests are needed, null if none"),
+});
+
+export const QuickAddParamsSchema = z.object({
+  title: z.string().describe("Task title"),
+  priority: PrioritySchema.optional().describe("Task priority: high, medium, or low (default: medium)"),
+  tags: z.array(z.string()).optional().describe("Tags for categorization"),
+  parent: z.string().optional().describe("Parent task ID to make this a subtask"),
 });
 
 export const CreateSubtaskParamsSchema = CreateTaskParamsSchema.extend({
@@ -81,16 +90,15 @@ export const UpdateTaskParamsSchema = z.object({
   dependencies: z.array(z.string()).optional().describe("New dependencies (replaces existing)"),
   success_criteria: z.array(z.string()).optional().describe("New success criteria (replaces existing)"),
   post_validation: z.array(z.string()).optional().describe("New validation steps (replaces existing)"),
+  test_plan: z.string().nullable().optional().describe("Description of what tests are needed, null if none"),
+  parent: z.string().nullable().optional().describe("New parent task ID (null to promote to top-level)"),
+  status: TaskStatusSchema.optional().describe("New status"),
+  blocked_by: z.string().nullable().optional().describe("Task ID that is blocking this task"),
+  blocked_reason: z.string().optional().describe("Reason for blocking"),
 });
 
 export const TaskIdParamsSchema = z.object({
   task_id: z.string().describe("Task ID"),
-});
-
-export const BlockTaskParamsSchema = z.object({
-  task_id: z.string().describe("Task ID to block"),
-  blocked_by: z.string().optional().describe("Task ID that is blocking this task"),
-  reason: z.string().optional().describe("Reason for blocking"),
 });
 
 export const AddNoteParamsSchema = z.object({
@@ -116,15 +124,3 @@ export const SearchTasksParamsSchema = z.object({
   include_completed: z.boolean().optional().default(false).describe("Include completed tasks"),
 });
 
-export const MoveSubtaskParamsSchema = z.object({
-  task_id: z.string().describe("Task ID to move"),
-  new_parent: z.string().nullable().describe("New parent ID (null to promote to top-level)"),
-});
-
-export const UpdateGuidelinesParamsSchema = z.object({
-  project_name: z.string().optional().describe("Project name"),
-  project_description: z.string().optional().describe("Project description"),
-  global_success_criteria: z.array(z.string()).optional().describe("Global success criteria"),
-  global_validation_steps: z.array(z.string()).optional().describe("Global validation steps"),
-  coding_standards: z.array(z.string()).optional().describe("Coding standards"),
-});

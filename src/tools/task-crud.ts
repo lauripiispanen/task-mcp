@@ -6,7 +6,7 @@ import {
   CreateSubtaskParamsSchema,
   UpdateTaskParamsSchema,
   TaskIdParamsSchema,
-  MoveSubtaskParamsSchema,
+  QuickAddParamsSchema,
 } from "../types/task.js";
 
 export function registerCrudTools(
@@ -28,6 +28,7 @@ export function registerCrudTools(
           dependencies: params.dependencies,
           success_criteria: params.success_criteria,
           post_validation: params.post_validation,
+          test_plan: params.test_plan,
         });
 
         return {
@@ -83,6 +84,7 @@ export function registerCrudTools(
           dependencies: params.dependencies,
           success_criteria: params.success_criteria,
           post_validation: params.post_validation,
+          test_plan: params.test_plan,
         });
 
         return {
@@ -101,6 +103,63 @@ export function registerCrudTools(
             {
               type: "text" as const,
               text: `Failed to create subtask: ${error instanceof Error ? error.message : String(error)}`,
+            },
+          ],
+        };
+      }
+    }
+  );
+
+  // quick_add
+  server.tool(
+    "quick_add",
+    "Quickly add a task with minimal fields. Use for fast bug/idea capture.",
+    QuickAddParamsSchema.shape,
+    async (params: z.infer<typeof QuickAddParamsSchema>) => {
+      try {
+        // If parent is specified, verify it exists
+        if (params.parent) {
+          const parent = await store.getTask(params.parent);
+          if (!parent) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Parent task ${params.parent} not found`,
+                },
+              ],
+            };
+          }
+        }
+
+        const task = await store.createTask({
+          title: params.title,
+          priority: params.priority,
+          tags: params.tags,
+          parent: params.parent || null,
+        });
+
+        const message = params.parent
+          ? `Added ${task.id}: "${task.title}" under ${params.parent}`
+          : `Added ${task.id}: "${task.title}"`;
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: message,
+            },
+          ],
+          structuredContent: { task_id: task.id, task },
+        };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: `Failed to quick add task: ${error instanceof Error ? error.message : String(error)}`,
             },
           ],
         };
@@ -162,7 +221,7 @@ export function registerCrudTools(
   // update_task
   server.tool(
     "update_task",
-    "Update task fields like title, description, priority, tags, etc.",
+    "Update task fields like title, description, priority, tags, parent, status, etc. Use status='blocked' with blocked_by to block a task.",
     UpdateTaskParamsSchema.shape,
     async (params: z.infer<typeof UpdateTaskParamsSchema>) => {
       try {
@@ -185,8 +244,9 @@ export function registerCrudTools(
           };
         }
 
-        const task = await store.updateTask(task_id, cleanUpdates);
-        if (!task) {
+        // Verify task exists
+        const existingTask = await store.getTask(task_id);
+        if (!existingTask) {
           return {
             isError: true,
             content: [
@@ -198,11 +258,59 @@ export function registerCrudTools(
           };
         }
 
+        // Validate parent field if provided
+        if (cleanUpdates.parent !== undefined && cleanUpdates.parent !== null) {
+          // Prevent circular reference
+          if (cleanUpdates.parent === task_id) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: "A task cannot be its own parent",
+                },
+              ],
+            };
+          }
+
+          // Verify new parent exists
+          const newParent = await store.getTask(cleanUpdates.parent);
+          if (!newParent) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Parent task ${cleanUpdates.parent} not found`,
+                },
+              ],
+            };
+          }
+        }
+
+        // Validate blocked_by if provided
+        if (cleanUpdates.blocked_by !== undefined && cleanUpdates.blocked_by !== null) {
+          const blockingTask = await store.getTask(cleanUpdates.blocked_by);
+          if (!blockingTask) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Blocking task ${cleanUpdates.blocked_by} not found`,
+                },
+              ],
+            };
+          }
+        }
+
+        const task = await store.updateTask(task_id, cleanUpdates);
+
         return {
           content: [
             {
               type: "text" as const,
-              text: `Updated task ${task.id}: "${task.title}"`,
+              text: `Updated task ${task!.id}: "${task!.title}"`,
             },
           ],
           structuredContent: { task },
@@ -278,85 +386,6 @@ export function registerCrudTools(
     }
   );
 
-  // move_subtask
-  server.tool(
-    "move_subtask",
-    "Move a subtask to a different parent or promote to top-level",
-    MoveSubtaskParamsSchema.shape,
-    async (params: z.infer<typeof MoveSubtaskParamsSchema>) => {
-      try {
-        const task = await store.getTask(params.task_id);
-        if (!task) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: `Task ${params.task_id} not found`,
-              },
-            ],
-          };
-        }
-
-        // Verify new parent exists (if not promoting to top-level)
-        if (params.new_parent) {
-          const newParent = await store.getTask(params.new_parent);
-          if (!newParent) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: "text" as const,
-                  text: `New parent task ${params.new_parent} not found`,
-                },
-              ],
-            };
-          }
-
-          // Prevent circular reference
-          if (params.new_parent === params.task_id) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: "text" as const,
-                  text: "A task cannot be its own parent",
-                },
-              ],
-            };
-          }
-        }
-
-        const updated = await store.updateTask(params.task_id, {
-          parent: params.new_parent,
-        });
-
-        const action = params.new_parent
-          ? `Moved task ${params.task_id} under ${params.new_parent}`
-          : `Promoted task ${params.task_id} to top-level`;
-
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: action,
-            },
-          ],
-          structuredContent: { task: updated },
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Failed to move subtask: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-        };
-      }
-    }
-  );
 }
 
 function formatTaskDetails(
@@ -387,6 +416,10 @@ function formatTaskDetails(
 
   if (task.post_validation.length > 0) {
     text += `## Post-Validation\n\n${task.post_validation.map((v: string) => `- [ ] ${v}`).join("\n")}\n\n`;
+  }
+
+  if (task.test_plan) {
+    text += `## Test Plan\n\n${task.test_plan}\n\n`;
   }
 
   if (subtasks.length > 0) {

@@ -3,7 +3,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TaskStore } from "../storage/task-store.js";
 import {
   TaskIdParamsSchema,
-  BlockTaskParamsSchema,
   AddNoteParamsSchema,
 } from "../types/task.js";
 
@@ -61,7 +60,7 @@ export function registerWorkflowTools(
             content: [
               {
                 type: "text" as const,
-                text: `Task ${params.task_id} is blocked. Use unblock_task first.`,
+                text: `Task ${params.task_id} is blocked. Use update_task to change status first.`,
               },
             ],
           };
@@ -165,152 +164,6 @@ export function registerWorkflowTools(
             {
               type: "text" as const,
               text: `Failed to complete task: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-        };
-      }
-    }
-  );
-
-  // block_task
-  server.tool(
-    "block_task",
-    "Mark a task as blocked. Optionally specify which task is blocking it and a reason.",
-    BlockTaskParamsSchema.shape,
-    async (params: z.infer<typeof BlockTaskParamsSchema>) => {
-      try {
-        const task = await store.getTask(params.task_id);
-        if (!task) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: `Task ${params.task_id} not found`,
-              },
-            ],
-          };
-        }
-
-        if (task.status === "completed") {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: `Cannot block completed task ${params.task_id}`,
-              },
-            ],
-          };
-        }
-
-        // Verify blocking task exists if specified
-        if (params.blocked_by) {
-          const blockingTask = await store.getTask(params.blocked_by);
-          if (!blockingTask) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: "text" as const,
-                  text: `Blocking task ${params.blocked_by} not found`,
-                },
-              ],
-            };
-          }
-        }
-
-        const updated = await store.updateTask(params.task_id, {
-          status: "blocked",
-          blocked_by: params.blocked_by || null,
-          blocked_reason: params.reason,
-        });
-
-        let message = `Blocked task ${params.task_id}`;
-        if (params.blocked_by) {
-          message += ` (blocked by ${params.blocked_by})`;
-        }
-        if (params.reason) {
-          message += `: ${params.reason}`;
-        }
-
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: message,
-            },
-          ],
-          structuredContent: { task: updated },
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Failed to block task: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-        };
-      }
-    }
-  );
-
-  // unblock_task
-  server.tool(
-    "unblock_task",
-    "Remove blocked status from a task, returning it to open status.",
-    TaskIdParamsSchema.shape,
-    async (params: z.infer<typeof TaskIdParamsSchema>) => {
-      try {
-        const task = await store.getTask(params.task_id);
-        if (!task) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: `Task ${params.task_id} not found`,
-              },
-            ],
-          };
-        }
-
-        if (task.status !== "blocked") {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `Task ${params.task_id} is not blocked (status: ${task.status})`,
-              },
-            ],
-            structuredContent: { task },
-          };
-        }
-
-        const updated = await store.updateTask(params.task_id, {
-          status: "open",
-          blocked_by: null,
-          blocked_reason: undefined,
-        });
-
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Unblocked task ${params.task_id}: "${updated!.title}"`,
-            },
-          ],
-          structuredContent: { task: updated },
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Failed to unblock task: ${error instanceof Error ? error.message : String(error)}`,
             },
           ],
         };

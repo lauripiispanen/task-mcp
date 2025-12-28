@@ -94,6 +94,7 @@ export class TaskStore {
     dependencies?: string[];
     success_criteria?: string[];
     post_validation?: string[];
+    test_plan?: string | null;
   }): Promise<Task> {
     await this.ensureInitialized();
     const index = await this.getIndex();
@@ -115,6 +116,7 @@ export class TaskStore {
       blocked_by: null,
       success_criteria: params.success_criteria || [],
       post_validation: params.post_validation || [],
+      test_plan: params.test_plan ?? null,
       notes: "",
     };
 

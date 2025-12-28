@@ -1,0 +1,18 @@
+{
+  "name": "task-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for agent-driven task management with YAML persistence",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "yaml": "^2.7.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
